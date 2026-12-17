@@ -1,0 +1,68 @@
+:root { --ink:#1c252b; --accent:#116962; --line:#dee4e2; }
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:white; font:16px/1.6 "Segoe UI",Arial,sans-serif }
+main { width:min(850px,89%); margin:clamp(28px,4vw,52px) auto 60px }
+header { display:flow-root }
+#face { display:block; float:right; margin:5px 0 20px 38px; object-fit:contain }
+a { color:var(--accent); text-decoration:none; text-underline-offset:4px }
+a:hover, a:focus-visible { text-decoration:underline }
+:focus-visible { outline:2px solid var(--accent); outline-offset:4px }
+h1,h2 { font-family:Georgia,"Times New Roman",serif; font-weight:400; line-height:1.12; margin:0 }
+h1 { font-size:clamp(36px,5vw,52px); letter-spacing:-.04em; margin-bottom:23px }
+h1 span { display:inline-block; font:400 .49em/1.25 KaiTi,"Microsoft YaHei",sans-serif; letter-spacing:.08em; color:#566363; margin-left:8px; vertical-align:.13em }
+header p { max-width:780px; margin:8px 0; font-size:17px }
+nav,nav a,.links { display:flex; align-items:center; flex-wrap:wrap }
+nav { gap:24px; margin:17px 0 43px; font-size:15px; font-weight:600 }
+nav a { gap:7px }
+svg { fill:none; stroke:currentColor; stroke-width:1.65 }
+.heading { border-bottom:1px solid #b7c8c6; padding-bottom:15px }
+h2 { font-size:30px; letter-spacing:-.03em }
+.contribution-note { display:block; margin-top:12px; color:#6e7679; font-size:13px }
+article { display:grid; grid-template-columns:185px 1fr; align-items:center; gap:27px; padding:24px 0; border-bottom:1px solid var(--line) }
+.preview { display:block; aspect-ratio:3/2; overflow:hidden; position:relative; border-radius:5px; cursor:zoom-in }
+.preview img { position:absolute; display:block; width:100%; height:auto }
+.preview.stippling img { width:201% }
+.stippling img { left:0; top:0 }
+.stippling:focus-visible img { left:auto; right:0 }
+@media(hover:hover) {
+  .stippling:hover img { left:auto; right:0 }
+}
+.preview .gspi { width:206%; left:-55%; top:50%; transform:translateY(-50%); clip-path:inset(0 25.5% 0 27%) }
+.preview .diff { width:231%; left:-5.3%; top:-29%; clip-path:inset(0 55.4% 0 0) }
+h3 { font-size:18px; line-height:1.35; letter-spacing:-.014em; margin:0; font-weight:600 }
+h3 a { color:inherit }
+article p { font-size:15px; line-height:1.5; margin:7px 0; color:#526068; text-wrap:balance }
+.person,.authors a,.authors strong { white-space:nowrap }
+.authors a { color:inherit; text-decoration:underline; text-decoration-color:#becac7; text-underline-offset:3px }
+.authors a:hover,.authors a:focus-visible { color:var(--accent); text-decoration-color:currentColor }
+strong { font-weight:600; color:var(--ink) }
+.links { gap:6px 16px; font-weight:600; font-size:14px }
+.links .venue { border-right:1px solid #c4cfcb; padding-right:16px; line-height:1.15 }
+.links .pending { color:#858e94; cursor:default }
+#patents,#education { margin-top:40px }
+#patents h3 { margin-top:20px; text-wrap:balance; font:600 17px/1.55 "Microsoft YaHei","PingFang SC",sans-serif; letter-spacing:normal }
+#patents .details { margin:6px 0; font-size:14px; color:#526068; text-wrap:balance }
+#education ul { list-style:none; margin:0; padding:0 }
+#education li { display:grid; gap:5px; padding:18px 0 }
+#education li + li { border-top:1px solid var(--line) }
+#education h3 { text-wrap:balance }
+#education p { font-size:15px; line-height:1.5; color:#526068; margin:0; text-wrap:pretty }
+#education .years { font-size:14px; font-style:italic; color:#606e76; font-variant-numeric:tabular-nums }
+@media(max-width:740px) {
+  main { max-width:550px }
+  #face { width:72px; height:96px; margin:0 0 0 12px }
+  h1 { min-height:96px; display:flex; flex-direction:column; justify-content:center; gap:6px; margin-bottom:16px; font-size:clamp(28px,8.9vw,36px) }
+  #patents,#education { margin-top:30px }
+  article { grid-template-columns:1fr; gap:13px }
+  .preview { width:min(68%,240px) }
+  header p { font-size:16px }
+  nav { margin-bottom:32px; gap:4px 18px }
+  h2 { font-size:26px }
+  h1 span { margin-left:0 }
+  .links a,nav a { padding-block:5px }
+}
+@media(max-width:370px) {
+  nav { column-gap:12px; font-size:14px }
+  .links { column-gap:9px; font-size:13px }
+  .links .venue { padding-right:9px }
+}
