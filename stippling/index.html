@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Gaussian Stippling renders unmodified 3D Gaussian scenes without sorting. Compare one-sample renders, spatiotemporal reconstruction and 3DGS across six scenes.">
+  <title>Gaussian Stippling · ICLR 2027</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./story.css">
+  <script defer src="./profile.js"></script>
+  <script defer src="./sampling.js"></script>
+  <script defer src="./story.js"></script>
+  <script defer src="./scenes.js"></script>
+  <script defer src="./viewer.js"></script>
+</head>
+<body id="top">
+<main>
+  <header>
+    <h1><canvas id="symbol" width="176" height="156" aria-hidden="true"></canvas>Gaussian Stippling</h1>
+    <p class="subtitle">Efficient Sorting-Free 3D Gaussian Rendering through Hybrid Sampling and Spatiotemporal Reconstruction</p>
+    <p class="authors"><a href="https://hzjempty.space/" aria-label="Zijian Huang, personal homepage">Zijian Huang</a><sup>*</sup>　<span>Suiliang Mai<sup>*</sup></span>　<a href="http://ckzheng.world/">Chuankun Zheng</a>　<span>Yuan Meng</span>　<a href="http://www.cad.zju.edu.cn/home/huo/">Yuchi Huo</a></p>
+    <p class="affiliation">State Key Laboratory of CAD&amp;CG, Zhejiang University <span>·</span> <small>* Equal contribution</small></p>
+    <nav aria-label="Paper and resources">
+      <strong>ICLR 2027</strong>
+      <a href="https://arxiv.org/abs/2609.38488"><svg viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v6h5M8 13h8M8 17h6"/></svg>Paper</a>
+      <span class="pending" role="link" aria-disabled="true" aria-label="Code not yet available" title="Code not yet available"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Code</span>
+      <a href="./video_ori.mp4" target="_blank" rel="noopener" aria-label="Supplemental video" title="Supplemental video"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/></svg>Supp. Video</a>
+    </nav>
+  </header>
+
+  <div class="text story">
+    <section id="abstract">
+      <h2>Abstract</h2>
+      <p>We present a real-time order-independent rendering and reconstruction framework that operates directly on unmodified 3DGS assets. Our method alleviates the considerable instability of primitive-based sampling across views by introducing a primitive-wise router that adaptively integrates primitive-based and fragment-based stippling, significantly improving rendering throughput.</p>
+      <p>To recover high-quality images from sparse stochastic samples, we further introduce a lightweight Gaussian-aware spatiotemporal reconstruction network. By exploiting the Gaussian attributes retained by each stipple, the network aggregates structured stochastic clues across both space and time, effectively suppressing stippling noise.</p>
+    </section>
+
+    <section id="method">
+      <h2>Two ways to sample a Gaussian</h2>
+      <figure id="demo">
+        <div class="sampling">
+          <div>
+            <h3>Primitive-based <span>sampling</span> <a href="https://jorisar.nl/gaussian_point_splatting/">Gaussian Point Splatting (GPS) ↗</a></h3>
+            <button id="magnify" hidden aria-pressed="false"></button>
+            <canvas id="scatter" role="img" aria-label="In the first pass, the pixel color darkens from light blue for one hit to deep violet for five or more hits. Later frames show average coverage."></canvas>
+            <div class="meter"><span><b id="draws"></b> points</span><span><b id="repeats"></b> repeats</span></div>
+            <div class="legend">
+              <div class="first-key"><span>Hits per pixel</span><div id="hitKey"></div></div>
+              <div class="average-key"><span>Mean coverage</span><i></i></div>
+            </div>
+            <p>Draw points at random. Near an opaque center, many points land on the same pixel.</p>
+          </div>
+          <div>
+            <h3>Fragment-based <span>sampling</span> <a href="https://ubc-vision.github.io/stochasticsplats/">StochasticSplats (SS) ↗</a></h3>
+            <canvas id="scan" role="img" aria-label="A moving cursor tests each fragment in row order. Red pixels survive, gray crosses mark rejections."></canvas>
+            <div class="meter"><span><b id="tests"></b> tests</span><span><b id="rejects"></b> rejected</span></div>
+            <div class="legend">
+              <div class="first-key"><span>Fragment test</span><div class="test-key"><i></i>Kept <b>×</b>Rejected</div></div>
+              <div class="average-key"><span>Mean coverage</span><i></i></div>
+            </div>
+            <p>Test every fragment in the footprint. At low opacity, most fail the test.</p>
+          </div>
+        </div>
+        <div class="transport">
+          <button id="toggle" type="button" aria-label="Pause animation"></button>
+          <input type="range" min="0" max="1000" value="0" id="time" aria-label="Animation progress">
+          <span id="phase"></span>
+        </div>
+        <div class="area-line">
+          <label for="area">Area <output id="areaReadout" for="area">512</output> px²</label>
+          <div class="parameter-scale">
+            <input type="range" id="area" min="64" max="512" step="1" value="512" aria-label="Projected area in square pixels">
+            <div class="ticks" id="areas" aria-label="Measured areas" role="group"></div>
+          </div>
+        </div>
+        <div class="area-line">
+          <label for="opacity">Opacity <output id="opacityReadout" for="opacity">0.1</output></label>
+          <div class="parameter-scale">
+            <input type="range" id="opacity" min="0" max="6" step="0.01" value="0" aria-label="Peak opacity" aria-valuetext="0.1">
+            <div class="ticks" id="opacityTicks" aria-label="Measured opacity values" role="group"></div>
+          </div>
+        </div>
+        <div id="timing">
+          <div id="decision">
+            <strong id="choice"></strong>
+          </div>
+          <div id="times">
+            <div class="barline"><span>GPS</span><div><i id="pointBar"></i></div><b id="pointMs"></b></div>
+            <div class="barline"><span>SS</span><div><i id="quadBar"></i></div><b id="quadMs"></b></div>
+            <div id="timingSource"></div>
+          </div>
+        </div>
+      </figure>
+    </section>
+
+    <section id="work">
+      <h2>One choice per Gaussian</h2>
+      <p>For each Gaussian, we use its <strong>projected area</strong> and <strong>opacity</strong> to predict which sampling method will be faster.</p>
+      <figure id="workgrid" aria-label="Work distribution for six Gaussians">
+        <div class="matrix">
+          <div id="gids"><span>Gaussian</span></div>
+          <div id="routes"><span>Route</span></div>
+          <div id="amounts"><span>Sample count</span></div>
+          <div id="prefix"><span>Prefix sum</span></div>
+          <svg id="jumps" aria-hidden="true"></svg>
+          <div id="pointOwners"><span>GPS IDs</span></div>
+          <div id="quadOwners"><span>SS IDs</span></div>
+        </div>
+        <figcaption>In the <strong class="blue">primitive stream (route 0)</strong>, each sample finds its Gaussian ID by binary search over the prefix sums. The <strong class="rose">fragment stream (route 1)</strong> stores one ID per Gaussian to rasterize.</figcaption>
+      </figure>
+      <figure id="route">
+        <figcaption>Select a Gaussian in either diagram to trace its work.</figcaption>
+        <div id="dispatch">
+          <svg id="wires" aria-hidden="true"></svg>
+          <div id="gaussians" role="group" aria-label="Example Gaussians"></div>
+          <div class="lanes">
+            <div><div id="points"></div><strong>Primitive stream</strong><small>6 samples · One thread per sample</small></div>
+            <div><div id="quads"></div><strong>Fragment stream</strong><small>3 Gaussians</small></div>
+          </div>
+          <div id="merge">Depth test</div>
+        </div>
+        <p id="explain" aria-live="polite"></p>
+      </figure>
+      <figure id="visibleRoutes" class="compareExample">
+        <h3>Which stream supplied each pixel?</h3>
+        <div class="sceneTabs" role="group" aria-label="Visible sample scene">
+          <button type="button" aria-pressed="true">Room</button>
+          <button type="button" aria-pressed="false">Gora</button>
+          <label><input type="checkbox"> Show labels only</label>
+        </div>
+        <div class="compareView" style="--cut:42%">
+          <img loading="lazy" src="./routing/room-route_colors.png" alt="Room visible samples by stream">
+          <img loading="lazy" src="./routing/room-hybrid.png" alt="Room at 1 spp">
+          <span class="left">1 spp</span><span class="right">Visible samples</span>
+          <i aria-hidden="true"></i>
+          <input type="range" min="0" max="100" value="42" aria-label="Fraction showing original RGB">
+        </div>
+        <figcaption aria-live="polite"><b>Point 42.8%</b><b>Fragment 57.2%</b><span>Share of visible pixels</span></figcaption>
+      </figure>
+      <figure id="samplingSpeed">
+        <div class="benchHeading">
+          <h3>Mobile rendering throughput</h3>
+          <select aria-label="Rendering benchmark dataset">
+            <option>Mip-NeRF 360</option><option>Tanks and Temples</option><option>Deep Blending</option>
+          </select>
+        </div>
+        <div id="samplingBars" aria-live="polite"></div>
+        <figcaption>1 spp without reconstruction · Dimensity 9500 · 960 × 540</figcaption>
+      </figure>
+      <div id="observation">
+        <h2>Spatiotemporal Gaussian observations</h2>
+        <p>A depth test selects the nearest surviving stipple. We retain its Gaussian attributes as a 10-channel descriptor for reconstruction.</p>
+        <figure id="descriptor">
+          <div class="sceneTabs" id="mapScenes" role="group" aria-label="Descriptor scene">
+            <button type="button" data-scene="drjohnson" aria-pressed="true">Dr. Johnson</button>
+            <button type="button" data-scene="bicycle" aria-pressed="false">Bicycle</button>
+            <button type="button" data-scene="bonsai" aria-pressed="false">Bonsai</button>
+            <button type="button" data-scene="counter" aria-pressed="false">Counter</button>
+            <button type="button" data-scene="playroom" aria-pressed="false">Playroom</button>
+            <button type="button" data-scene="room" aria-pressed="false">Room</button>
+          </div>
+          <div id="maps" data-view="teaser" data-scene="drjohnson">
+            <img id="mapImage" loading="lazy" src="./observation/teaser.webp" alt="Dr. Johnson at 1 spp, with RGB above the diagonal and five descriptor channels below">
+            <div id="fields" aria-hidden="true">
+              <div id="fieldLabels"><span>α</span><span>z⁻¹</span><span>Conic x</span><span>Conic z</span><span>δ²</span></div>
+            </div>
+            <span id="channelTag" aria-hidden="true">RGB · 1 spp</span>
+          </div>
+          <div id="channels" role="group" aria-label="Display a descriptor channel">
+            <button type="button" data-view="teaser" aria-pressed="true">Overview</button>
+            <button type="button" data-view="rgb" aria-pressed="false"><i>c</i>Color (RGB)</button>
+            <button type="button" data-view="alpha" aria-pressed="false"><i>α</i>Alpha</button>
+            <button type="button" data-view="maha" aria-pressed="false"><i>δ²</i>Mahalanobis distance²</button>
+            <button type="button" data-view="opacity" aria-pressed="false"><i>o</i>Opacity</button>
+            <button type="button" data-view="q00" aria-pressed="false"><i>Conic x</i>Inverse covariance, xx</button>
+            <button type="button" data-view="q01" aria-pressed="false" title="Mid-gray represents zero"><i>Conic y</i>Inverse covariance, xy</button>
+            <button type="button" data-view="q11" aria-pressed="false"><i>Conic z</i>Inverse covariance, yy</button>
+            <button type="button" data-view="depth" aria-pressed="false"><i>z⁻¹</i>Inverse depth</button>
+          </div>
+        </figure>
+      </div>
+      <p id="reprojection">We reproject observations from the previous three frames into the current view. Network S combines them with the current observation to reconstruct the image.</p>
+      <div id="temporal" data-scene="train">
+        <div class="sceneTabs" id="temporalScenes" role="group" aria-label="Reconstruction scene">
+          <button type="button" data-scene="train" aria-pressed="true">Train</button>
+          <button type="button" data-scene="playroom" aria-pressed="false">Playroom</button>
+          <button type="button" data-scene="stump" aria-pressed="false">Stump</button>
+          <button type="button" data-scene="truck" aria-pressed="false">Truck</button>
+        </div>
+        <figure class="rebuild" aria-label="Train, current and three reprojected observations with the output of network S">
+          <div><img loading="lazy" src="./history/train/current-small.png" alt="Current observation">1 spp</div>
+          <b>+</b>
+          <div class="history" role="group" aria-label="Reprojected history">
+            <div><img loading="lazy" src="./history/train/t1-small.png" alt="Previous frame reprojected to the current view">t − 1</div>
+            <div><img loading="lazy" src="./history/train/t2-small.png" alt="Reprojected observation from two frames ago">t − 2</div>
+            <div><img loading="lazy" src="./history/train/t3-small.png" alt="Reprojected observation from three frames ago">t − 3</div>
+          </div>
+          <b>→</b>
+          <div><div class="net">S</div>Network</div>
+          <b>→</b>
+          <div><img loading="lazy" src="./history/train/output-small.png" alt="Reconstruction from network S">Output</div>
+        </figure>
+        <figure class="reconstruction">
+          <div id="split" class="compareView" style="--cut:50%">
+            <img loading="lazy" src="./history/train/output.png" alt="Train reconstructed by network S">
+            <img loading="lazy" src="./history/train/current.png" alt="Train at 1 spp">
+            <span class="left">1 spp</span><span class="right">Reconstructed</span>
+            <i aria-hidden="true"></i>
+            <input id="wipe" type="range" min="0" max="100" value="50" aria-label="Fraction of the Train image showing raw 1 spp">
+          </div>
+          <span id="temporalError" role="status" hidden></span>
+        </figure>
+      </div>
+    </section>
+
+    <section id="generalization">
+      <h2>Generalization to unseen scenes</h2>
+      <p>We train a single S network on 11 scenes and test it on five unseen DL3DV scenes without fine-tuning.</p>
+      <figure id="unseen" class="compareExample">
+        <div class="sceneTabs" role="group" aria-label="Unseen DL3DV scene">
+          <button type="button" aria-pressed="true">Flowers</button>
+          <button type="button" aria-pressed="false">Statue</button>
+          <button type="button" aria-pressed="false">Plant</button>
+        </div>
+        <div class="compareView" style="--cut:38%">
+          <img loading="lazy" src="./unseen/flowers-ours_s.png" alt="Flowers reconstructed by the shared S network">
+          <img loading="lazy" src="./unseen/flowers-raw_1spp.png" alt="Flowers at 1 spp">
+          <span class="left">1 spp</span><span class="right">Reconstructed</span>
+          <i aria-hidden="true"></i>
+          <input type="range" min="0" max="100" value="38" aria-label="Fraction showing raw 1 spp">
+        </div>
+      </figure>
+    </section>
+
+    <section id="mobile">
+      <h2>Real-time rendering on a phone</h2>
+      <p>The GPU samples the next frame while the NPU reconstructs the current one.</p>
+      <figure id="profiling" aria-label="Time between completed frames">
+        <div class="sceneTabs" role="group" aria-label="Profiling scene">
+          <button type="button" aria-pressed="true">Train</button>
+          <button type="button" aria-pressed="false">Counter</button>
+          <button type="button" aria-pressed="false">Bonsai</button>
+        </div>
+        <div id="profileBars" aria-live="polite"></div>
+        <div class="stageKey">
+          <span class="rendering">Rendering</span><span class="recon">Reconstruction</span>
+          <span class="overlap">GPU–NPU overlap</span><span class="other">Other</span>
+        </div>
+        <figcaption>1 spp + S · Dimensity 9500 · 960 × 540</figcaption>
+      </figure>
+    </section>
+  </div>
+
+  <section id="viewer" tabindex="0" aria-label="Mobile image comparison" aria-describedby="hint">
+    <div class="bar">
+      <div id="scenes" role="group" aria-label="Scene"></div>
+      <div id="cameras" role="group" aria-label="Camera"><span>View</span></div>
+    </div>
+    <div class="stage">
+      <div id="photo">
+        <img id="frame" width="1297" height="840" alt="Reconstructed Garden view" src="./frames/garden/DSC07956/ours_s.png" fetchpriority="high" draggable="false">
+        <div id="region"></div>
+      </div>
+      <span id="badge">1 spp + S</span>
+      <button id="unpin" hidden>Unpin crop ×</button>
+      <div class="tools">
+        <button id="less" aria-label="Zoom out" title="Zoom out">−</button>
+        <button id="scale" title="Reset view" aria-label="Reset zoom and position">1×</button>
+        <button id="more" aria-label="Zoom in" title="Zoom in">+</button>
+        <button id="expand" title="Expand viewer" aria-label="Expand viewer" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></svg></button>
+      </div>
+      <span id="message" role="status" hidden></span>
+    </div>
+    <div id="methods" role="group" aria-label="Rendering method and matched detail crops"></div>
+    <p id="hint"><span class="mouse">Move to inspect · Click to pin a crop · Hover over a method or press 1–3 to compare · Zoom to pan</span><span class="touch">Tap the image to pin a detail. Tap a crop to switch methods. Zoom in and drag to pan.</span></p>
+    <noscript>Enable JavaScript to compare methods and views.</noscript>
+  </section>
+
+  <div class="text">
+    <section id="citation">
+      <div class="sectionTitle"><h2>BibTeX</h2><button id="copy">Copy citation</button></div>
+      <pre id="bib">@inproceedings{huang2027gaussianstippling,
+  title = {Gaussian Stippling: Efficient Sorting-Free {3D} Gaussian Rendering
+           through Hybrid Sampling and Spatiotemporal Reconstruction},
+  author = {Huang, Zijian and Mai, Suiliang and Zheng, Chuankun
+            and Meng, Yuan and Huo, Yuchi},
+  booktitle = {International Conference on Learning Representations},
+  year = {2027}
+}</pre>
+    </section>
+    <footer><a href="https://hzjempty.space/">Zijian Huang’s homepage</a><a href="#top">Back to top ↑</a></footer>
+  </div>
+</main>
+</body></html>
