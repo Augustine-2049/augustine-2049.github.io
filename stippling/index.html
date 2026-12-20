@@ -23,7 +23,7 @@
     <nav aria-label="Paper and resources">
       <strong>ICLR 2027</strong>
       <a href="https://arxiv.org/abs/2609.38488"><svg viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v6h5M8 13h8M8 17h6"/></svg>Paper</a>
-      <span class="pending" role="link" aria-disabled="true" aria-label="Code not yet available" title="Code not yet available"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Code</span>
+      <a href="https://github.com/Augustine-2049/Gaussian-Stippling"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Code</a>
       <a href="./video_ori.mp4" target="_blank" rel="noopener" aria-label="Supplemental video" title="Supplemental video"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 8 6 4-6 4z"/></svg>Supp. Video</a>
     </nav>
   </header>
@@ -67,16 +67,16 @@
           <span id="phase"></span>
         </div>
         <div class="area-line">
-          <label for="area">Area <output id="areaReadout" for="area">512</output> px²</label>
+          <label for="area">Area <output id="areaReadout" for="area">256</output> px²</label>
           <div class="parameter-scale">
-            <input type="range" id="area" min="64" max="512" step="1" value="512" aria-label="Projected area in square pixels">
+            <input type="range" id="area" min="64" max="512" step="1" value="256" aria-label="Projected area in square pixels">
             <div class="ticks" id="areas" aria-label="Measured areas" role="group"></div>
           </div>
         </div>
         <div class="area-line">
-          <label for="opacity">Opacity <output id="opacityReadout" for="opacity">0.1</output></label>
+          <label for="opacity">Opacity <output id="opacityReadout" for="opacity">0.2</output></label>
           <div class="parameter-scale">
-            <input type="range" id="opacity" min="0" max="6" step="0.01" value="0" aria-label="Peak opacity" aria-valuetext="0.1">
+            <input type="range" id="opacity" min="0" max="6" step="0.01" value="1" aria-label="Peak opacity" aria-valuetext="0.2">
             <div class="ticks" id="opacityTicks" aria-label="Measured opacity values" role="group"></div>
           </div>
         </div>
