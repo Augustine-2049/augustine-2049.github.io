@@ -18,8 +18,8 @@
   <header>
     <h1><canvas id="symbol" width="176" height="156" aria-hidden="true"></canvas>Gaussian Stippling</h1>
     <p class="subtitle">Efficient Sorting-Free 3D Gaussian Rendering through Hybrid Sampling and Spatiotemporal Reconstruction</p>
-    <p class="authors"><a href="https://hzjempty.space/" aria-label="Zijian Huang, personal homepage">Zijian Huang</a><sup>*</sup>　<span>Suiliang Mai<sup>*</sup></span>　<a href="http://ckzheng.world/">Chuankun Zheng</a>　<span>Yuan Meng</span>　<a href="http://www.cad.zju.edu.cn/home/huo/">Yuchi Huo</a></p>
-    <p class="affiliation">State Key Laboratory of CAD&amp;CG, Zhejiang University <span>·</span> <small>* Equal contribution</small></p>
+    <p class="authors"><span><a href="https://hzjempty.space/" aria-label="Zijian Huang, personal homepage">Zijian Huang</a><sup>*</sup></span>　<span>Suiliang Mai<sup>*</sup></span>　<span>Yuan Meng</span>　<span><a href="http://ckzheng.world/">Chuankun Zheng</a><sup>†</sup></span>　<a href="http://www.cad.zju.edu.cn/home/huo/">Yuchi Huo</a></p>
+    <p class="affiliation">State Key Laboratory of CAD&amp;CG, Zhejiang University <span>·</span> <small>* Equal contribution · † Corresponding author</small></p>
     <nav aria-label="Paper and resources">
       <strong>ICLR 2027</strong>
       <a href="https://arxiv.org/abs/2609.38488"><svg viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v6h5M8 13h8M8 17h6"/></svg>Paper</a>
@@ -39,19 +39,9 @@
       <h2>Two ways to sample a Gaussian</h2>
       <figure id="demo">
         <div class="sampling">
-          <div>
-            <h3>Primitive-based <span>sampling</span> <a href="https://jorisar.nl/gaussian_point_splatting/">Gaussian Point Splatting (GPS) ↗</a></h3>
-            <button id="magnify" hidden aria-pressed="false"></button>
-            <canvas id="scatter" role="img" aria-label="In the first pass, the pixel color darkens from light blue for one hit to deep violet for five or more hits. Later frames show average coverage."></canvas>
-            <div class="meter"><span><b id="draws"></b> points</span><span><b id="repeats"></b> repeats</span></div>
-            <div class="legend">
-              <div class="first-key"><span>Hits per pixel</span><div id="hitKey"></div></div>
-              <div class="average-key"><span>Mean coverage</span><i></i></div>
-            </div>
-            <p>Draw points at random. Near an opaque center, many points land on the same pixel.</p>
-          </div>
-          <div>
+          <div class="ss">
             <h3>Fragment-based <span>sampling</span> <a href="https://ubc-vision.github.io/stochasticsplats/">StochasticSplats (SS) ↗</a></h3>
+            <button id="magnify" hidden aria-pressed="false"></button>
             <canvas id="scan" role="img" aria-label="A moving cursor tests each fragment in row order. Red pixels survive, gray crosses mark rejections."></canvas>
             <div class="meter"><span><b id="tests"></b> tests</span><span><b id="rejects"></b> rejected</span></div>
             <div class="legend">
@@ -59,6 +49,16 @@
               <div class="average-key"><span>Mean coverage</span><i></i></div>
             </div>
             <p>Test every fragment in the footprint. At low opacity, most fail the test.</p>
+          </div>
+          <div class="gps">
+            <h3>Primitive-based <span>sampling</span> <a href="https://jorisar.nl/gaussian_point_splatting/">Gaussian Point Splatting (GPS) ↗</a></h3>
+            <canvas id="scatter" role="img" aria-label="In the first pass, the pixel color darkens from light blue for one hit to deep violet for five or more hits. Later frames show average coverage."></canvas>
+            <div class="meter"><span><b id="draws"></b> points</span><span><b id="repeats"></b> repeats</span></div>
+            <div class="legend">
+              <div class="first-key"><span>Hits per pixel</span><div id="hitKey"></div></div>
+              <div class="average-key"><span>Mean coverage</span><i></i></div>
+            </div>
+            <p>Draw points at random. Near an opaque center, many points land on the same pixel.</p>
           </div>
         </div>
         <div class="transport">
@@ -85,8 +85,8 @@
             <strong id="choice"></strong>
           </div>
           <div id="times">
-            <div class="barline"><span>GPS</span><div><i id="pointBar"></i></div><b id="pointMs"></b></div>
-            <div class="barline"><span>SS</span><div><i id="quadBar"></i></div><b id="quadMs"></b></div>
+            <div class="barline ss"><span>SS</span><div><i id="quadBar"></i></div><b id="quadMs"></b></div>
+            <div class="barline gps"><span>GPS</span><div><i id="pointBar"></i></div><b id="pointMs"></b></div>
             <div id="timingSource"></div>
           </div>
         </div>
@@ -180,35 +180,52 @@
         </figure>
       </div>
       <p id="reprojection">We reproject observations from the previous three frames into the current view. Network S combines them with the current observation to reconstruct the image.</p>
-      <div id="temporal" data-scene="train">
+      <div id="temporal" data-scene="stump">
         <div class="sceneTabs" id="temporalScenes" role="group" aria-label="Reconstruction scene">
-          <button type="button" data-scene="train" aria-pressed="true">Train</button>
-          <button type="button" data-scene="playroom" aria-pressed="false">Playroom</button>
-          <button type="button" data-scene="stump" aria-pressed="false">Stump</button>
-          <button type="button" data-scene="truck" aria-pressed="false">Truck</button>
+          <button type="button" data-scene="stump" data-fps="12" aria-pressed="true">Stump</button>
+          <button type="button" data-scene="playroom" data-fps="14" aria-pressed="false">Playroom</button>
+          <button type="button" data-scene="truck" data-fps="14" aria-pressed="false">Truck</button>
+          <button type="button" data-scene="train" data-fps="16" aria-pressed="false">Train</button>
         </div>
-        <figure class="rebuild" aria-label="Train, current and three reprojected observations with the output of network S">
-          <div><img loading="lazy" src="./history/train/current-small.png" alt="Current observation">1 spp</div>
+        <figure class="rebuild" aria-label="Stump, current and three reprojected observations with the output of network S">
+          <div><img loading="lazy" src="./history/stump/current-small.png" alt="Current observation">1 spp</div>
           <b>+</b>
           <div class="history" role="group" aria-label="Reprojected history">
-            <div><img loading="lazy" src="./history/train/t1-small.png" alt="Previous frame reprojected to the current view">t − 1</div>
-            <div><img loading="lazy" src="./history/train/t2-small.png" alt="Reprojected observation from two frames ago">t − 2</div>
-            <div><img loading="lazy" src="./history/train/t3-small.png" alt="Reprojected observation from three frames ago">t − 3</div>
+            <div><img loading="lazy" src="./history/stump/t1-small.png" alt="Previous frame reprojected to the current view">t − 1</div>
+            <div><img loading="lazy" src="./history/stump/t2-small.png" alt="Reprojected observation from two frames ago">t − 2</div>
+            <div><img loading="lazy" src="./history/stump/t3-small.png" alt="Reprojected observation from three frames ago">t − 3</div>
           </div>
           <b>→</b>
           <div><div class="net">S</div>Network</div>
           <b>→</b>
-          <div><img loading="lazy" src="./history/train/output-small.png" alt="Reconstruction from network S">Output</div>
+          <div><img loading="lazy" src="./history/stump/output-small.png" alt="Reconstruction from network S">Output</div>
         </figure>
         <figure class="reconstruction">
+          <div class="compareControls">
+            <div id="compareMethods" role="group" aria-label="Left image">
+              <button type="button" data-method="raw" aria-pressed="true">Raw</button>
+              <button type="button" data-method="gps" aria-pressed="false">GPS + TAA</button>
+              <button type="button" data-method="ss" aria-pressed="false">SS + TAA</button>
+            </div>
+            <div id="compareSamples" role="group" aria-label="Samples per pixel" hidden>
+              <button type="button" data-spp="1" aria-pressed="false">1 spp</button>
+              <button type="button" data-spp="4" aria-pressed="true">4 spp</button>
+            </div>
+            <button type="button" id="playClip" aria-label="Play comparison"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3v14l11-7z"/></svg><span>Play</span></button>
+          </div>
           <div id="split" class="compareView" style="--cut:50%">
-            <img loading="lazy" src="./history/train/output.png" alt="Train reconstructed by network S">
-            <img loading="lazy" src="./history/train/current.png" alt="Train at 1 spp">
-            <span class="left">1 spp</span><span class="right">Reconstructed</span>
+            <img loading="lazy" src="./history/stump/output.png" alt="Stump reconstructed by network S">
+            <img loading="lazy" src="./history/stump/current.png" alt="Stump at 1 spp">
+            <span class="left">Raw · 1 spp</span><span class="right">Ours · 1 spp + S</span>
             <i aria-hidden="true"></i>
-            <input id="wipe" type="range" min="0" max="100" value="50" aria-label="Fraction of the Train image showing raw 1 spp">
+            <input id="wipe" type="range" min="0" max="100" value="50" aria-label="Fraction of the Stump image showing raw 1 spp">
+          </div>
+          <div id="clipTime" hidden>
+            <input type="range" min="0" step="1" value="0" aria-label="Comparison frame">
+            <button type="button">Back to still</button>
           </div>
           <span id="temporalError" role="status" hidden></span>
+          <figcaption>Continuous camera path<span id="sampleNote" hidden></span></figcaption>
         </figure>
       </div>
     </section>
@@ -282,8 +299,8 @@
       <pre id="bib">@inproceedings{huang2027gaussianstippling,
   title = {Gaussian Stippling: Efficient Sorting-Free {3D} Gaussian Rendering
            through Hybrid Sampling and Spatiotemporal Reconstruction},
-  author = {Huang, Zijian and Mai, Suiliang and Zheng, Chuankun
-            and Meng, Yuan and Huo, Yuchi},
+  author = {Huang, Zijian and Mai, Suiliang and Meng, Yuan
+            and Zheng, Chuankun and Huo, Yuchi},
   booktitle = {International Conference on Learning Representations},
   year = {2027}
 }</pre>

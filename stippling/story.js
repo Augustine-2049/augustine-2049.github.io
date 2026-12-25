@@ -144,45 +144,212 @@
  for(const button of scenes)button.onclick=()=>{scene=button;show()};
 })();
 
-// Publish a whole capture together, including both sides of the wipe.
-// A slower, previously requested scene must never overwrite a newer one.
+// Each still matches the first frame of its continuous camera path.
+// Forward and return frames are rendered in order with separate histories.
+// One video keeps the six views and the three warped inputs in sync.
 (() => {
- const group=document.getElementById('temporal');
- const buttons=[...document.querySelectorAll('#temporalScenes button')];
- const wipe=document.getElementById('wipe');
- const error=document.getElementById('temporalError');
- const label=', current and three reprojected observations with the output of network S';
- let requested=0;
- async function change(button){
-   const ticket=++requested;
-   const scene=button.dataset.scene,name=button.textContent;
-   group.setAttribute('aria-busy','true');
-   error.hidden=true;
+ const id=s=>document.getElementById(s);
+ const group=id('temporal'),split=id('split'),wipe=id('wipe'),error=id('temporalError');
+ const scenes=[...id('temporalScenes').children],methods=[...id('compareMethods').children];
+ const samples=[...id('compareSamples').children],play=id('playClip'),time=id('clipTime');
+ const scrub=time.querySelector('input'),back=time.querySelector('button');
+ const files=['current-small.png','t1-small.png','t2-small.png','t3-small.png','output-small.png','output.png'];
+ const names={raw:'Raw',gps:'GPS',ss:'SS'};
+ let selected={scene:'stump',method:'raw',spp:4},desired=selected;
+ let ticket=0,video=null,playing=false,visible=true,frameHandle;
+ const sceneTab=scene=>scenes.find(b=>b.dataset.scene===scene);
+ const nameOf=scene=>sceneTab(scene).textContent;
+ let fps;
+ const mark=(buttons,key,value)=>buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[key]===String(value))));
+ const leftTitle=({method,spp})=>method==='raw'?'Raw · 1 spp':names[method]+' · '+spp+' spp + TAA';
+ function showSelection(){
+   const {scene,method,spp}=selected;
+   group.dataset.scene=scene;
+   mark(scenes,'scene',scene);
+   mark(methods,'method',method);
+   mark(samples,'spp',spp);
+   id('compareSamples').hidden=method==='raw';
+   const note=id('sampleNote');
+   note.hidden=method==='raw' || spp!==4;
+   note.textContent=note.hidden?'':method==='gps'
+     ?' · GPS uses 2 × 2 supersampling for 4 spp.'
+     :' · We extend SS to apply TAA after the 4× MSAA resolve.';
+   split.querySelector('.left').textContent=leftTitle(selected);
+   wipe.setAttribute('aria-label','Fraction of the '+nameOf(scene)+' image showing '+leftTitle(selected));
+   group.querySelector('.rebuild').setAttribute('aria-label',nameOf(scene)+', current and three reprojected observations with the output of network S');
+ }
+ function report(message){
+   error.hidden=!message;
+   error.textContent=message;
+ }
+ function loading(busy){
+   if(busy)group.setAttribute('aria-busy','true');
+   else group.removeAttribute('aria-busy');
+   play.disabled=busy && !video;
+ }
+ async function still(choice){
+   const request=++ticket;
+   desired=choice;
+   const {scene,method,spp}=choice;
+   const base='./history/'+scene+'/';
+   const left=method==='raw'?'current.png':method+'_'+spp+'spp_taa.webp';
    const images=[...group.querySelectorAll('img')];
+   const sources=[...files,left];
+   loading(true);
+   report('');
    try{
-     const next=await Promise.all(images.map(async image=>{
-       const copy=new Image();
-       copy.alt=image.closest('#split') ? (image.src.endsWith('/current.png')?name+' at 1 spp':name+' reconstructed by network S') : image.alt;
-       copy.src='./history/'+scene+'/'+image.getAttribute('src').split('/').pop();
-       await copy.decode();
-       return copy;
+     const decoded=await Promise.all(images.map(async (img,i)=>{
+       if(img.getAttribute('src')===base+sources[i])return img;
+       const next=new Image();
+       next.alt=i===6?nameOf(scene)+' '+leftTitle(choice):i===5?nameOf(scene)+' reconstructed by network S':img.alt;
+       next.src=base+sources[i];
+       await next.decode();
+       return next;
      }));
-     if(ticket!==requested)return;
-
-     images.forEach((image,i)=>image.replaceWith(next[i]));
-     group.dataset.scene=scene;
-     group.querySelector('.rebuild').setAttribute('aria-label',name+label);
-     wipe.setAttribute('aria-label','Fraction of the '+name+' image showing raw 1 spp');
-     for(const option of buttons)option.setAttribute('aria-pressed',String(option===button));
+     if(request!==ticket)return;
+     const resume=playing && scene!==selected.scene;
+     stop();
+     images.forEach((img,i)=>{if(img!==decoded[i])img.replaceWith(decoded[i])});
+     selected=choice;
+     showSelection();
+     if(resume)start();
    }catch{
-     if(ticket!==requested)return;
-     error.textContent='Could not load '+name+'. Select the scene to retry.';
-     error.hidden=false;
+     if(request!==ticket)return;
+     desired=selected;
+     report('Could not load the comparison. Select it again to retry.');
    }finally{
-     if(ticket===requested)group.removeAttribute('aria-busy');
+     if(request===ticket)loading(false);
    }
  }
- for(const button of buttons)button.onclick=()=>change(button);
+ const views=[...group.querySelectorAll('img')].map((img,i)=>{
+   const canvas=document.createElement('canvas');
+   canvas.setAttribute('aria-hidden','true');
+   if(i<5)img.after(canvas);
+   else split.insertBefore(canvas,split.querySelector('.left'));
+   return canvas.getContext('2d',{alpha:false});
+ });
+ function draw(seconds=video?.currentTime){
+   if(!video || video.readyState<2)return;
+   const w=video.videoWidth/3,h=(video.videoHeight-176)/2;
+   const thumbH=Math.round(256*split.querySelector('img').naturalHeight/split.querySelector('img').naturalWidth)||Math.round(256*h/w);
+   const {method,spp}=selected;
+   const left=method==='raw'?0:(method==='gps'?1:2)+(spp===4?3:0);
+   // Rows: raw / GPS 1 / SS 1, S / GPS 4 / SS 4. Bottom strip: t-1, t-2, t-3.
+   [0,-1,-2,-3,3,3,left].forEach((tile,i)=>{
+     const ctx=views[i],canvas=ctx.canvas;
+     const x=tile<0?(-tile-1)*256:tile%3*w,y=tile<0?2*h:Math.floor(tile/3)*h;
+     const width=tile<0?256:w,height=tile<0?thumbH:h;
+     const dw=i<5?256:w,dh=i<5?thumbH:h;
+     if(canvas.width!==dw || canvas.height!==dh){canvas.width=dw;canvas.height=dh}
+     ctx.drawImage(video,x,y,width,height,0,0,dw,dh);
+   });
+   if(!video.seeking)scrub.value=Math.min(Number(scrub.max),Math.floor(seconds*fps+1e-4));
+   group.classList.add('motion');
+   time.hidden=false;
+ }
+ function setPlay(active){
+   playing=active;
+   const label=active?'Pause':'Play';
+   play.querySelector('span').textContent=label;
+   play.querySelector('path').setAttribute('d',active?'M4 3h4v14H4zM12 3h4v14h-4z':'M5 3v14l11-7z');
+   play.setAttribute('aria-label',label+' comparison');
+ }
+ function cancelFrame(){
+   if(frameHandle===undefined)return;
+   if(video?.cancelVideoFrameCallback)video.cancelVideoFrameCallback(frameHandle);
+   else cancelAnimationFrame(frameHandle);
+   frameHandle=undefined;
+ }
+ function schedule(){
+   cancelFrame();
+   if(!video || video.paused)return;
+   const next=(_,frame)=>{frameHandle=undefined;draw(frame?.mediaTime);schedule()};
+   frameHandle=video.requestVideoFrameCallback ? video.requestVideoFrameCallback(next) : requestAnimationFrame(next);
+ }
+ function stop(){
+   if(!video)return;
+   cancelFrame();
+   const old=video;
+   video=null;
+   old.pause();
+   old.removeAttribute('src');
+   old.load();
+   group.classList.remove('motion');
+   setPlay(false);
+   time.hidden=true;
+   play.removeAttribute('aria-busy');
+ }
+ function failed(clip){
+   if(video!==clip)return;
+   stop();
+   const restore=still(selected),request=ticket;
+   restore.then(()=>{
+     if(request===ticket && error.hidden)report('Video unavailable. You can still compare individual images.');
+   });
+ }
+ function sync(){
+   const clip=video;
+   if(!clip)return;
+   if(!playing || !visible || document.hidden){
+     clip.pause();cancelFrame();
+   }else{
+     clip.play().catch(e=>{if(e.name!=='AbortError')failed(clip)});
+   }
+ }
+ function start(){
+   const clip=document.createElement('video');
+   fps=Number(sceneTab(selected.scene).dataset.fps);
+   video=clip;
+   clip.muted=true;
+   clip.loop=true;
+   clip.playsInline=true;
+   clip.onloadedmetadata=()=>{
+     if(video===clip)scrub.max=Math.round(clip.duration*fps)-1;
+   };
+   play.setAttribute('aria-busy','true');
+   clip.onplaying=()=>{
+     if(video!==clip)return;
+     play.removeAttribute('aria-busy');
+     draw();schedule();
+   };
+   clip.onseeked=()=>{if(video===clip)draw()};
+   clip.onerror=()=>failed(clip);
+   clip.src='./history/'+selected.scene+'/loop.mp4';
+   setPlay(true);
+   sync();
+ }
+ function choose(patch){
+   desired={...desired,...patch};
+   if(!video || desired.scene!==selected.scene){still(desired);return}
+   ++ticket;
+   loading(false);
+   selected=desired;
+   draw();showSelection();
+ }
+ for(const b of scenes)b.onclick=()=>{
+   if(b.dataset.scene===selected.scene && video){choose({scene:selected.scene});return}
+   still({...desired,scene:b.dataset.scene});
+ };
+ for(const b of methods)b.onclick=()=>choose({method:b.dataset.method});
+ for(const b of samples)b.onclick=()=>choose({spp:Number(b.dataset.spp)});
+ play.onclick=()=>{
+   report('');
+   if(!video){
+     start();
+   }else if(!group.classList.contains('motion')){
+     stop();still(selected);
+   }else{
+     setPlay(!playing);sync();
+   }
+ };
+ scrub.oninput=()=>{
+   if(!video)return;
+   setPlay(false);sync();
+   video.currentTime=(scrub.valueAsNumber+.1)/fps;
+ };
+ back.onclick=()=>still(selected);
+ new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;sync()}).observe(split);
+ document.addEventListener('visibilitychange',sync);
 })();
 
 // Mobile Pipeline Profiling (a–c). Totals, FPS and in-bar labels are

@@ -116,11 +116,11 @@
    }
    return {p:new Float32Array(points),s:new Float32Array(fragments),r:new Float32Array(repeats)};
  }
- function addHits(events,coverage){
+ function addHits(events,coverage,weight=1){
    let count=0;
    for(let j=0;j<events.length;j+=2){
      if(events[j+1]<opacity){
-       coverage[events[j]]++;
+       coverage[events[j]]+=weight;
        count++;
      }
    }
@@ -242,30 +242,54 @@
  const layer=document.createElement('canvas');
  layer.width=w;layer.height=h;
  const raster=layer.getContext('2d');
+ const preview=new Float64Array(w*h);
+ const meanStart=.65,fadeStart=meanStart-.035;
+ function drawMean(ctx,color,map,spp,extra,events,blend){
+   // Preview the next binary coverage with fractional weight. Only
+   // complete passes enter the cached sums and the work counters.
+   preview.set(map);
+   if(extra)addHits(events,preview,extra);
+   raster.clearRect(0,0,w,h);
+   raster.fillStyle=color;
+   for(const c of cells){
+     if(!preview[c.i])continue;
+     raster.globalAlpha=preview[c.i]/(spp+extra);
+     raster.fillRect(c.x-.5,c.y-.5,1,1);
+   }
+   ctx.save();
+   if(blend<1){
+     // Crossfade the annotations into the *same* 1 spp coverage.
+     // Sum premultiplied colors so overlapping pixels don't dim.
+     ctx.globalAlpha=blend;
+     ctx.globalCompositeOperation='destination-out';
+     ctx.fillStyle='#000';
+     ctx.fillRect(0,0,w,h);
+     ctx.globalCompositeOperation='lighter';
+   }
+   ctx.imageSmoothingEnabled=false;
+   ctx.drawImage(layer,0,0);
+   ctx.restore();
+ }
  function paint(){
    const a=canvas('scatter'),b=canvas('scan');
    const p=progress;
    let phase;
-   const spp=Math.min(256,Math.max(1,Math.floor(2**((p-.65)/.27*8))));
-   el('demo').classList.toggle('averaging',spp>1);
-   if(spp===1){
+   const t=Math.max(0,Math.min(1,(p-fadeStart)/(meanStart-fadeStart)));
+   const blend=t*t*(3-2*t);
+   el('demo').style.setProperty('--coverage',blend);
+   if(p<meanStart){
      single(a,b,Math.min(1,p/passEnd));
      phase=p===0?'Ready':p<passEnd?'Sampling':'1 spp';
-   }else{
+   }
+   if(p>fadeStart){
      el('scatter').classList.remove('finished');
      el('scan').classList.remove('finished');
+     const samples=Math.min(256,Math.max(1,2**((p-meanStart)/.27*8)));
+     const spp=Math.floor(samples),extra=samples-spp;
      const state=average(spp);
-     for(const [ctx,color,map] of [[a,blue,state.p],[b,red,state.s]]){
-       raster.clearRect(0,0,w,h);
-       raster.fillStyle=color;
-       for(const c of cells){
-         if(!map[c.i])continue;
-         raster.globalAlpha=map[c.i]/spp;
-         raster.fillRect(c.x-.5,c.y-.5,1,1);
-       }
-       ctx.imageSmoothingEnabled=false;
-       ctx.drawImage(layer,0,0);
-     }
+     const next=extra ? passes[spp]??=makePass() : null;
+     drawMean(a,blue,state.p,spp,extra,next?.p,blend);
+     drawMean(b,red,state.s,spp,extra,next?.s,blend);
      counts(state.draws,state.repeats,spp*size,state.rejects);
      phase=spp+' spp';
    }
